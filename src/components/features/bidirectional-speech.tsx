@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from 'react';
@@ -36,7 +37,16 @@ export function BidirectionalSpeech() {
       });
       return;
     }
-    toast({ title: "Speaking...", description: `Simulating speech for: "${ttsText}"` });
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(ttsText);
+      window.speechSynthesis.speak(utterance);
+    } else {
+      toast({
+        variant: "destructive",
+        title: "Browser not supported",
+        description: "Your browser does not support text-to-speech.",
+      });
+    }
   };
   
   const handleClearTts = () => {
