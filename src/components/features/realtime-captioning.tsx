@@ -1,9 +1,10 @@
+
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
 import { FeatureCard } from '../dashboard/feature-card';
 import { Button } from '../ui/button';
-import { Mic, MicOff, Languages, MessageSquarePlus, MessageSquare } from 'lucide-react';
+import { Mic, MicOff, Languages, MessageSquarePlus, MessageSquare, X } from 'lucide-react';
 import { ScrollArea } from '../ui/scroll-area';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
@@ -104,6 +105,10 @@ export function RealtimeCaptioning() {
     }
   };
 
+  const deleteCaption = (indexToDelete: number) => {
+    setCaptions(prev => prev.filter((_, index) => index !== indexToDelete));
+  };
+
   return (
     <FeatureCard
       title="Real-time Captioning"
@@ -146,7 +151,16 @@ export function RealtimeCaptioning() {
             </div>
           )}
           {captions.map((cap, index) => (
-            <div key={index} className="p-3 rounded-lg bg-card shadow-sm">
+            <div key={index} className="relative p-3 pr-10 rounded-lg bg-card shadow-sm">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="absolute top-2 right-2 h-6 w-6"
+                onClick={() => deleteCaption(index)}
+              >
+                <X className="h-4 w-4" />
+                <span className="sr-only">Delete caption</span>
+              </Button>
               <p className="font-semibold text-foreground">{cap.original}</p>
               {cap.simplified && <p className="text-sm text-primary mt-1"><span className="font-medium">Simplified:</span> {cap.simplified}</p>}
               {cap.translated && <p className="text-sm text-accent-foreground/80 mt-1 italic"><span className="font-medium not-italic">Translated:</span> {cap.translated}</p>}
@@ -158,3 +172,5 @@ export function RealtimeCaptioning() {
     </FeatureCard>
   );
 }
+
+    
