@@ -10,7 +10,16 @@ import { Hand, ArrowRight, Camera, Volume2, VideoOff } from 'lucide-react';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '../ui/skeleton';
-import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
+
+const sampleRecognitions = [
+  "Hello",
+  "How are you?",
+  "My name is",
+  "Thank you",
+  "What time is it?",
+  "I need help",
+  "Goodbye"
+];
 
 export function SignLanguage() {
   const [textToSign, setTextToSign] = useState("");
@@ -20,6 +29,7 @@ export function SignLanguage() {
   const { toast } = useToast();
   
   const videoRef = useRef<HTMLVideoElement>(null);
+  const recognitionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const signOutput = PlaceHolderImages.find(img => img.id === 'sign-language-output');
 
   useEffect(() => {
@@ -58,22 +68,43 @@ export function SignLanguage() {
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
       }
+      if (recognitionIntervalRef.current) {
+        clearInterval(recognitionIntervalRef.current);
+      }
     }
   }, [toast]);
 
-  const handleRecognize = () => {
+  const startRecognition = () => {
     if (!hasCameraPermission) {
       toast({ variant: 'destructive', title: 'Camera not available' });
       return;
     }
     setIsRecognizing(true);
     setRecognizedText("");
-    toast({ title: "Recognizing sign...", description: "Simulating sign language recognition." });
-    setTimeout(() => {
-      setRecognizedText("Hello, how are you doing today?");
-      setIsRecognizing(false);
-    }, 3000);
+    toast({ title: "Live recognition started" });
+
+    recognitionIntervalRef.current = setInterval(() => {
+      // Simulate receiving a new recognition result
+      const randomIndex = Math.floor(Math.random() * sampleRecognitions.length);
+      setRecognizedText(prev => `${prev}${prev ? ' ' : ''}${sampleRecognitions[randomIndex]}`);
+    }, 4000);
   };
+
+  const stopRecognition = () => {
+    setIsRecognizing(false);
+    if (recognitionIntervalRef.current) {
+      clearInterval(recognitionIntervalRef.current);
+    }
+    toast({ title: "Live recognition stopped" });
+  };
+
+  const toggleRecognition = () => {
+    if (isRecognizing) {
+      stopRecognition();
+    } else {
+      startRecognition();
+    }
+  }
   
   const handleShowSign = () => {
     if (textToSign.trim() === "") {
@@ -86,6 +117,19 @@ export function SignLanguage() {
     }
     toast({ title: "Generating sign...", description: `Simulating sign for: "${textToSign}"` });
   };
+
+  const speakRecognizedText = () => {
+     if (recognizedText.trim() === "" || !('speechSynthesis' in window)) {
+      toast({
+        variant: "destructive",
+        title: !recognizedText.trim() ? "No text to speak" : "Browser not supported",
+        description: !recognizedText.trim() ? "There is no recognized text to speak." : "Your browser does not support text-to-speech.",
+      });
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(recognizedText);
+    window.speechSynthesis.speak(utterance);
+  }
 
   return (
     <FeatureCard
@@ -111,11 +155,11 @@ export function SignLanguage() {
             )}
           </div>
           <div className="flex items-center gap-4 mb-4">
-            <Button onClick={handleRecognize} disabled={isRecognizing || !hasCameraPermission} className="flex-1">
+            <Button onClick={toggleRecognition} disabled={!hasCameraPermission} className="flex-1" variant={isRecognizing ? "destructive" : "default"}>
               <Hand className="mr-2" />
-              {isRecognizing ? "Recognizing..." : "Recognize Sign"}
+              {isRecognizing ? "Stop Recognition" : "Start Recognition"}
             </Button>
-            <Button variant="outline" disabled={!recognizedText}>
+            <Button variant="outline" onClick={speakRecognizedText} disabled={!recognizedText || isRecognizing}>
               <Volume2 className="mr-2" />
               Speak
             </Button>
