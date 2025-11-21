@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FeatureCard } from '../dashboard/feature-card';
 import { Button } from '../ui/button';
-import { Mic, MicOff, Languages, MessageSquarePlus } from 'lucide-react';
+import { Mic, MicOff, Languages, MessageSquarePlus, MessageSquare } from 'lucide-react';
 import { ScrollArea } from '../ui/scroll-area';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
