@@ -89,7 +89,7 @@ export function RealtimeCaptioning() {
       setInterimCaption(interimTranscript);
 
       if (finalTranscript) {
-        processCaption(finalTranscript);
+        processCaption(finalTranscript, targetLanguage, useSimplification);
       }
     };
     
@@ -116,7 +116,9 @@ export function RealtimeCaptioning() {
     };
 
     recognition.onend = () => {
-       setIsCapturing(false);
+       if (isCapturing) {
+         recognition.start();
+       }
     };
     
     recognitionRef.current = recognition;
@@ -131,7 +133,7 @@ export function RealtimeCaptioning() {
         recognitionRef.current = null;
       }
     };
-  }, [userLang, toast]);
+  }, [userLang, toast, targetLanguage, useSimplification]);
   
   useEffect(() => {
     // Auto-scroll to bottom
@@ -140,7 +142,7 @@ export function RealtimeCaptioning() {
     }
   }, [captions, interimCaption]);
 
-  const processCaption = async (text: string) => {
+  const processCaption = async (text: string, currentTargetLanguage: string, currentUseSimplification: boolean) => {
     if (!text.trim()) return;
 
     setProcessing(true);
@@ -150,18 +152,16 @@ export function RealtimeCaptioning() {
     let translated: string | undefined = undefined;
 
     try {
-      if (useSimplification) {
+      if (currentUseSimplification) {
         const simplificationInput: SimplifyRealTimeCaptionsInput = { text };
         const result = await simplifyRealTimeCaptions(simplificationInput);
         simplified = result.simplifiedText;
         textToTranslate = simplified;
       }
 
-      if (targetLanguage) {
-        const translationInput: TranslateRealTimeCaptionsInput = { text: textToTranslate, targetLanguage };
-        const result = await translateRealTimeCaptions(translationInput);
-        translated = result.translatedText;
-      }
+      const translationInput: TranslateRealTimeCaptionsInput = { text: textToTranslate, targetLanguage: currentTargetLanguage };
+      const result = await translateRealTimeCaptions(translationInput);
+      translated = result.translatedText;
       
       setCaptions(prev => [...prev, { original: text, simplified, translated }]);
     } catch (error) {
@@ -183,15 +183,18 @@ export function RealtimeCaptioning() {
       setCaptions([]);
       setInterimCaption('');
       try {
+        setIsCapturing(true);
         recognitionRef.current.start();
       } catch (e) {
         console.error("Error starting recognition:", e);
+        setIsCapturing(false);
       }
     }
   };
 
   const stopCapture = () => {
-    if (recognitionRef.current && isCapturing) {
+    if (recognitionRef.current) {
+      setIsCapturing(false);
       try {
         recognitionRef.current.stop();
       } catch (e) {
