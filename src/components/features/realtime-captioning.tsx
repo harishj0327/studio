@@ -32,7 +32,6 @@ export function RealtimeCaptioning() {
   const [processing, setProcessing] = useState(false);
   
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const isStartingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const searchParams = useSearchParams();
@@ -113,17 +112,11 @@ export function RealtimeCaptioning() {
     };
 
     recognition.onstart = () => {
-      isStartingRef.current = false;
       setIsCapturing(true);
     };
 
     recognition.onend = () => {
        setIsCapturing(false);
-       if (recognitionRef.current && isStartingRef.current) {
-        // If we intended to start, but it ended, try again.
-        // This can happen in some browsers.
-        recognition.start();
-      }
     };
     
     recognitionRef.current = recognition;
@@ -138,8 +131,7 @@ export function RealtimeCaptioning() {
         recognitionRef.current = null;
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userLang]);
+  }, [userLang, toast]);
   
   useEffect(() => {
     // Auto-scroll to bottom
@@ -185,30 +177,25 @@ export function RealtimeCaptioning() {
   };
 
   const startCapture = () => {
-    if (!recognitionRef.current || isCapturing || isStartingRef.current) {
-      return;
-    }
-    isStartingRef.current = true;
-    setCaptions([]);
-    setInterimCaption('');
-    try {
-      recognitionRef.current.start();
-    } catch (e) {
-      console.error("Error starting recognition:", e);
-      isStartingRef.current = false;
+    if (recognitionRef.current && !isCapturing) {
+      setCaptions([]);
+      setInterimCaption('');
+      try {
+        recognitionRef.current.start();
+      } catch (e) {
+        console.error("Error starting recognition:", e);
+      }
     }
   };
 
   const stopCapture = () => {
-    isStartingRef.current = false;
-    if (recognitionRef.current) {
+    if (recognitionRef.current && isCapturing) {
       try {
         recognitionRef.current.stop();
       } catch (e) {
         console.error("Error stopping recognition:", e);
       }
     }
-    setIsCapturing(false);
     setInterimCaption('');
   };
 
