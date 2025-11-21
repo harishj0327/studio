@@ -145,23 +145,25 @@ export function RealtimeCaptioning() {
 
     setProcessing(true);
     setInterimCaption('');
-    let simplified = text;
-    let translated = '';
+    let textToTranslate = text;
+    let simplified: string | undefined = undefined;
+    let translated: string | undefined = undefined;
 
     try {
       if (useSimplification) {
         const simplificationInput: SimplifyRealTimeCaptionsInput = { text };
         const result = await simplifyRealTimeCaptions(simplificationInput);
         simplified = result.simplifiedText;
+        textToTranslate = simplified;
       }
 
-      if (targetLanguage && targetLanguage !== userLang.split('-')[0]) {
-        const translationInput: TranslateRealTimeCaptionsInput = { text: simplified, targetLanguage };
+      if (targetLanguage) {
+        const translationInput: TranslateRealTimeCaptionsInput = { text: textToTranslate, targetLanguage };
         const result = await translateRealTimeCaptions(translationInput);
         translated = result.translatedText;
       }
       
-      setCaptions(prev => [...prev, { original: text, simplified: useSimplification ? simplified : undefined, translated }]);
+      setCaptions(prev => [...prev, { original: text, simplified, translated }]);
     } catch (error) {
       console.error("AI processing failed:", error);
       toast({
@@ -265,7 +267,7 @@ export function RealtimeCaptioning() {
               </Button>
               <p className="font-semibold text-foreground">{cap.original}</p>
               {cap.simplified && <p className="text-sm text-primary mt-1"><span className="font-medium">Simplified:</span> {cap.simplified}</p>}
-              {cap.translated && <p className="text-sm text-accent-foreground/80 mt-1 italic"><span className="font-medium not-italic">Translated:</span> {cap.translated}</p>}
+              {cap.translated && <p className="text-sm text-accent mt-1 italic"><span className="font-medium not-italic">Translated:</span> {cap.translated}</p>}
             </div>
           ))}
           {(isCapturing || processing || interimCaption) && (
