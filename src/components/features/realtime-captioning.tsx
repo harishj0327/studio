@@ -14,15 +14,13 @@ import { simplifyRealTimeCaptions, SimplifyRealTimeCaptionsInput } from '@/ai/fl
 import { translateRealTimeCaptions, TranslateRealTimeCaptionsInput } from '@/ai/flows/translate-real-time-captions';
 import { useToast } from '@/hooks/use-toast';
 
-const sampleCaptions = [
-  "Hello everyone, and welcome to today's meeting.",
-  "We're here to discuss the quarterly financial performance.",
-  "The intricate details of the macroeconomic indicators suggest a paradigm shift.",
-  "Let's delve into the granular data points from the sales department.",
-  "Notwithstanding the previous projections, the current results are quite satisfactory.",
-  "We need to synergize our efforts to leverage the emerging market opportunities.",
-  "That concludes my presentation. Are there any questions?",
-];
+// SpeechRecognition type definition for window
+declare global {
+  interface Window {
+    SpeechRecognition: typeof SpeechRecognition;
+    webkitSpeechRecognition: typeof SpeechRecognition;
+  }
+}
 
 export function RealtimeCaptioning() {
   const [isCapturing, setIsCapturing] = useState(false);
@@ -30,18 +28,59 @@ export function RealtimeCaptioning() {
   const [useSimplification, setUseSimplification] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState<string>('hi');
   const [processing, setProcessing] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const captionIndexRef = useRef(0);
+  
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   useEffect(() => {
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast({
+        variant: "destructive",
+        title: "Browser not supported",
+        description: "Your browser does not support the Web Speech API. Please try Chrome or Edge."
+      });
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      const last = event.results.length - 1;
+      const transcript = event.results[last][0].transcript;
+      
+      if (event.results[last].isFinal) {
+        processCaption(transcript);
       }
     };
-  }, []);
+    
+    recognition.onerror = (event) => {
+      console.error("Speech recognition error:", event.error);
+      toast({
+        variant: "destructive",
+        title: "Recognition Error",
+        description: `An error occurred: ${event.error}`,
+      });
+      stopCapture();
+    };
+
+    recognition.onend = () => {
+      if (isCapturing) {
+        // Automatically restart if it was ended by the browser and we still want to be capturing
+        recognition.start();
+      }
+    };
+    
+    recognitionRef.current = recognition;
+
+    return () => {
+      recognition.stop();
+    };
+  }, [isCapturing]); // Re-create if capturing state changes, to restart if needed
   
   useEffect(() => {
     // Auto-scroll to bottom
@@ -51,6 +90,8 @@ export function RealtimeCaptioning() {
   }, [captions]);
 
   const processCaption = async (text: string) => {
+    if (!text.trim()) return;
+
     setProcessing(true);
     let simplified = text;
     let translated = '';
@@ -84,25 +125,14 @@ export function RealtimeCaptioning() {
   };
 
   const startCapture = () => {
-    setIsCapturing(true);
     setCaptions([]);
-    captionIndexRef.current = 0;
-    intervalRef.current = setInterval(() => {
-      if (captionIndexRef.current < sampleCaptions.length) {
-        processCaption(sampleCaptions[captionIndexRef.current]);
-        captionIndexRef.current += 1;
-      } else {
-        stopCapture();
-      }
-    }, 3000);
+    setIsCapturing(true);
+    recognitionRef.current?.start();
   };
 
   const stopCapture = () => {
     setIsCapturing(false);
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
+    recognitionRef.current?.stop();
   };
 
   const deleteCaption = (indexToDelete: number) => {
@@ -172,5 +202,3 @@ export function RealtimeCaptioning() {
     </FeatureCard>
   );
 }
-
-    
