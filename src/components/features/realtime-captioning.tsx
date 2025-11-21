@@ -32,10 +32,32 @@ export function RealtimeCaptioning() {
   const [processing, setProcessing] = useState(false);
   
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const isStartingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const searchParams = useSearchParams();
-  const userLang = searchParams.get('lang') || 'en-US';
+  const userLang = searchParams.get('lang') || 'en';
+
+  // Map language codes to BCP 47 tags for SpeechRecognition
+  const getSpeechRecognitionLang = (lang: string) => {
+    const langMap: { [key: string]: string } = {
+      en: 'en-US',
+      hi: 'hi-IN',
+      bn: 'bn-IN',
+      te: 'te-IN',
+      mr: 'mr-IN',
+      ta: 'ta-IN',
+      ur: 'ur-IN',
+      gu: 'gu-IN',
+      kn: 'kn-IN',
+      or: 'or-IN',
+      ml: 'ml-IN',
+      pa: 'pa-IN',
+      as: 'as-IN',
+    };
+    return langMap[lang] || 'en-US';
+  };
+
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -51,7 +73,7 @@ export function RealtimeCaptioning() {
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = userLang;
+    recognition.lang = getSpeechRecognitionLang(userLang);
 
     recognition.onresult = (event) => {
       let interimTranscript = '';
@@ -80,7 +102,7 @@ export function RealtimeCaptioning() {
           title: "Microphone Access Denied",
           description: "Please allow microphone access in your browser settings to use captioning.",
         });
-      } else {
+      } else if (event.error !== 'aborted') { // "aborted" is expected on manual stop
         toast({
           variant: "destructive",
           title: "Recognition Error",
@@ -88,12 +110,18 @@ export function RealtimeCaptioning() {
         });
       }
       stopCapture();
-      setIsCapturing(false);
+    };
+
+    recognition.onstart = () => {
+      isStartingRef.current = false;
+      setIsCapturing(true);
     };
 
     recognition.onend = () => {
-       if (recognitionRef.current && isCapturing) {
-        // Automatically restart if it was ended by the browser and we still want to be capturing
+       setIsCapturing(false);
+       if (recognitionRef.current && isStartingRef.current) {
+        // If we intended to start, but it ended, try again.
+        // This can happen in some browsers.
         recognition.start();
       }
     };
@@ -102,7 +130,10 @@ export function RealtimeCaptioning() {
 
     return () => {
       if (recognitionRef.current) {
-        recognitionRef.current.onend = null; // prevent restart on component unmount
+        recognitionRef.current.onstart = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onresult = null;
         recognitionRef.current.stop();
         recognitionRef.current = null;
       }
@@ -154,45 +185,39 @@ export function RealtimeCaptioning() {
   };
 
   const startCapture = () => {
-    if (!recognitionRef.current) {
-      toast({
-        variant: "destructive",
-        title: "Initialization Error",
-        description: "Speech recognition could not be initialized."
-      });
+    if (!recognitionRef.current || isCapturing || isStartingRef.current) {
       return;
     }
+    isStartingRef.current = true;
     setCaptions([]);
     setInterimCaption('');
     try {
-      recognitionRef.current?.start();
+      recognitionRef.current.start();
     } catch (e) {
       console.error("Error starting recognition:", e);
-      // This can happen if start() is called while it's already starting
+      isStartingRef.current = false;
     }
   };
 
   const stopCapture = () => {
+    isStartingRef.current = false;
     if (recognitionRef.current) {
       try {
-        recognitionRef.current?.stop();
+        recognitionRef.current.stop();
       } catch (e) {
         console.error("Error stopping recognition:", e);
       }
     }
+    setIsCapturing(false);
     setInterimCaption('');
   };
 
   const toggleCapture = () => {
-    setIsCapturing(prev => {
-      const nextState = !prev;
-      if (nextState) {
-        startCapture();
-      } else {
-        stopCapture();
-      }
-      return nextState;
-    });
+    if (isCapturing) {
+      stopCapture();
+    } else {
+      startCapture();
+    }
   }
 
   const deleteCaption = (indexToDelete: number) => {
@@ -235,7 +260,7 @@ export function RealtimeCaptioning() {
       </div>
       <ScrollArea className="flex-1 rounded-md border p-4 bg-secondary/30" ref={scrollAreaRef}>
         <div className="space-y-4">
-          {captions.length === 0 && !isCapturing && (
+          {captions.length === 0 && !isCapturing && !interimCaption && (
             <div className="flex items-center justify-center h-full text-muted-foreground">
               Click 'Start Captioning' to begin.
             </div>
