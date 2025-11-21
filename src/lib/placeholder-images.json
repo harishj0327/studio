@@ -1,3 +1,16 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "sign-language-feed",
+      "description": "A placeholder image simulating a camera feed for sign language recognition.",
+      "imageUrl": "https://images.unsplash.com/photo-1566806081476-4dca5ecae93e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw5fHxwZXJzb24lMjBzaWduaW5nfGVufDB8fHx8MTc2MzY0NzY5OHww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "person signing"
+    },
+    {
+      "id": "sign-language-output",
+      "description": "A placeholder image showing a person performing a sign.",
+      "imageUrl": "https://images.unsplash.com/photo-1551240903-154be3f2e18b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwxfHxzaWduJTIwbGFuZ3VhZ2V8ZW58MHx8fHwxNzYzNjA2NTAwfDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "sign language"
+    }
+  ]
 }
