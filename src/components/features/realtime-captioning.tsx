@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { FeatureCard } from '../dashboard/feature-card';
 import { Button } from '../ui/button';
 import { Mic, MicOff, Languages, MessageSquarePlus, MessageSquare, X } from 'lucide-react';
@@ -33,6 +34,8 @@ export function RealtimeCaptioning() {
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+  const searchParams = useSearchParams();
+  const userLang = searchParams.get('lang') || 'en-US';
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -48,7 +51,7 @@ export function RealtimeCaptioning() {
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = 'en-US';
+    recognition.lang = userLang;
 
     recognition.onresult = (event) => {
       let interimTranscript = '';
@@ -71,20 +74,27 @@ export function RealtimeCaptioning() {
     
     recognition.onerror = (event) => {
       console.error("Speech recognition error:", event.error);
-      toast({
-        variant: "destructive",
-        title: "Recognition Error",
-        description: `An error occurred: ${event.error}`,
-      });
+      if (event.error === 'not-allowed') {
+         toast({
+          variant: "destructive",
+          title: "Microphone Access Denied",
+          description: "Please allow microphone access in your browser settings to use captioning.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Recognition Error",
+          description: `An error occurred: ${event.error}`,
+        });
+      }
       stopCapture();
+      setIsCapturing(false);
     };
 
     recognition.onend = () => {
-      if (recognitionRef.current) { // Check if we still want to be capturing
-         // Automatically restart if it was ended by the browser and we still want to be capturing
-        if (isCapturing) {
-          recognition.start();
-        }
+       if (recognitionRef.current && isCapturing) {
+        // Automatically restart if it was ended by the browser and we still want to be capturing
+        recognition.start();
       }
     };
     
@@ -97,7 +107,8 @@ export function RealtimeCaptioning() {
         recognitionRef.current = null;
       }
     };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userLang]);
   
   useEffect(() => {
     // Auto-scroll to bottom
@@ -105,14 +116,6 @@ export function RealtimeCaptioning() {
       scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
     }
   }, [captions, interimCaption]);
-
-  useEffect(() => {
-    if (isCapturing) {
-      startCapture();
-    } else {
-      stopCapture();
-    }
-  }, [isCapturing]);
 
   const processCaption = async (text: string) => {
     if (!text.trim()) return;
@@ -129,7 +132,7 @@ export function RealtimeCaptioning() {
         simplified = result.simplifiedText;
       }
 
-      if (targetLanguage) {
+      if (targetLanguage && targetLanguage !== userLang.split('-')[0]) {
         const translationInput: TranslateRealTimeCaptionsInput = { text: simplified, targetLanguage };
         const result = await translateRealTimeCaptions(translationInput);
         translated = result.translatedText;
@@ -151,18 +154,45 @@ export function RealtimeCaptioning() {
   };
 
   const startCapture = () => {
+    if (!recognitionRef.current) {
+      toast({
+        variant: "destructive",
+        title: "Initialization Error",
+        description: "Speech recognition could not be initialized."
+      });
+      return;
+    }
     setCaptions([]);
     setInterimCaption('');
-    recognitionRef.current?.start();
+    try {
+      recognitionRef.current?.start();
+    } catch (e) {
+      console.error("Error starting recognition:", e);
+      // This can happen if start() is called while it's already starting
+    }
   };
 
   const stopCapture = () => {
-    recognitionRef.current?.stop();
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current?.stop();
+      } catch (e) {
+        console.error("Error stopping recognition:", e);
+      }
+    }
     setInterimCaption('');
   };
 
   const toggleCapture = () => {
-    setIsCapturing(prev => !prev);
+    setIsCapturing(prev => {
+      const nextState = !prev;
+      if (nextState) {
+        startCapture();
+      } else {
+        stopCapture();
+      }
+      return nextState;
+    });
   }
 
   const deleteCaption = (indexToDelete: number) => {
