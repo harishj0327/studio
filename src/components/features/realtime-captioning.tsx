@@ -133,7 +133,7 @@ export function RealtimeCaptioning() {
         recognitionRef.current = null;
       }
     };
-  }, [userLang, toast, targetLanguage, useSimplification]);
+  }, [userLang, targetLanguage, useSimplification]);
   
   useEffect(() => {
     // Auto-scroll to bottom
