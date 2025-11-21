@@ -1,7 +1,8 @@
 
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { FeatureCard } from '../dashboard/feature-card';
 import { Button } from '../ui/button';
 import { Textarea } from '../ui/textarea';
@@ -9,19 +10,117 @@ import { Separator } from '../ui/separator';
 import { Mic, Volume2, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
+// SpeechRecognition type definition for window
+declare global {
+  interface Window {
+    SpeechRecognition: typeof SpeechRecognition;
+    webkitSpeechRecognition: typeof SpeechRecognition;
+  }
+}
+
 export function BidirectionalSpeech() {
   const [sttText, setSttText] = useState("");
   const [ttsText, setTtsText] = useState("");
   const [isListening, setIsListening] = useState(false);
   const { toast } = useToast();
+  
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const searchParams = useSearchParams();
+  const userLang = searchParams.get('lang') || 'en';
+  
+  const getSpeechRecognitionLang = (lang: string) => {
+    const langMap: { [key: string]: string } = {
+      en: 'en-US',
+      hi: 'hi-IN',
+      bn: 'bn-IN',
+      te: 'te-IN',
+      mr: 'mr-IN',
+      ta: 'ta-IN',
+      ur: 'ur-IN',
+      gu: 'gu-IN',
+      kn: 'kn-IN',
+      or: 'or-IN',
+      ml: 'ml-IN',
+      pa: 'pa-IN',
+      as: 'as-IN',
+    };
+    return langMap[lang] || 'en-US';
+  };
+
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast({
+        variant: "destructive",
+        title: "Browser not supported",
+        description: "Your browser does not support the Web Speech API."
+      });
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = getSpeechRecognitionLang(userLang);
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      setSttText(transcript);
+      setIsListening(false);
+      toast({ title: "Speech recognized", description: "Text has been updated." });
+    };
+
+    recognition.onerror = (event) => {
+      console.error("Speech recognition error:", event.error);
+       if (event.error === 'not-allowed') {
+         toast({
+          variant: "destructive",
+          title: "Microphone Access Denied",
+          description: "Please allow microphone access in your browser settings.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Recognition Error",
+          description: `An error occurred: ${event.error}`,
+        });
+      }
+      setIsListening(false);
+    };
+
+    recognition.onstart = () => {
+      setIsListening(true);
+    };
+    
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    
+     return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+    };
+  }, [userLang, toast]);
 
   const handleListen = () => {
-    setIsListening(true);
-    toast({ title: "Listening...", description: "Simulating speech recognition." });
-    setTimeout(() => {
-      setSttText("This is a sample of recognized speech. The user can edit this text as needed.");
-      setIsListening(false);
-    }, 2000);
+    if (isListening || !recognitionRef.current) return;
+    try {
+      setSttText("");
+      recognitionRef.current.start();
+      toast({ title: "Listening..." });
+    } catch(e) {
+      console.error("Could not start recognition", e);
+      if ((e as Error).name === 'InvalidStateError') {
+        // This can happen if start() is called while it's already starting.
+        // The isListening state should prevent this, but as a fallback:
+        toast({ variant: "destructive", title: "Already listening", description: "The microphone is already active." });
+      } else {
+        toast({ variant: "destructive", title: "Error", description: "Could not start listening." });
+      }
+    }
   };
 
   const handleClearStt = () => {
