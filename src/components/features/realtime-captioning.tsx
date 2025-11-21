@@ -25,6 +25,7 @@ declare global {
 export function RealtimeCaptioning() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [captions, setCaptions] = useState<{ original: string, simplified?: string, translated?: string }[]>([]);
+  const [interimCaption, setInterimCaption] = useState('');
   const [useSimplification, setUseSimplification] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState<string>('hi');
   const [processing, setProcessing] = useState(false);
@@ -50,11 +51,21 @@ export function RealtimeCaptioning() {
     recognition.lang = 'en-US';
 
     recognition.onresult = (event) => {
-      const last = event.results.length - 1;
-      const transcript = event.results[last][0].transcript;
+      let interimTranscript = '';
+      let finalTranscript = '';
+
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        } else {
+          interimTranscript += event.results[i][0].transcript;
+        }
+      }
       
-      if (event.results[last].isFinal) {
-        processCaption(transcript);
+      setInterimCaption(interimTranscript);
+
+      if (finalTranscript) {
+        processCaption(finalTranscript);
       }
     };
     
@@ -69,30 +80,45 @@ export function RealtimeCaptioning() {
     };
 
     recognition.onend = () => {
-      if (isCapturing) {
-        // Automatically restart if it was ended by the browser and we still want to be capturing
-        recognition.start();
+      if (recognitionRef.current) { // Check if we still want to be capturing
+         // Automatically restart if it was ended by the browser and we still want to be capturing
+        if (isCapturing) {
+          recognition.start();
+        }
       }
     };
     
     recognitionRef.current = recognition;
 
     return () => {
-      recognition.stop();
+      if (recognitionRef.current) {
+        recognitionRef.current.onend = null; // prevent restart on component unmount
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
     };
-  }, [isCapturing]); // Re-create if capturing state changes, to restart if needed
+  }, []);
   
   useEffect(() => {
     // Auto-scroll to bottom
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
     }
-  }, [captions]);
+  }, [captions, interimCaption]);
+
+  useEffect(() => {
+    if (isCapturing) {
+      startCapture();
+    } else {
+      stopCapture();
+    }
+  }, [isCapturing]);
 
   const processCaption = async (text: string) => {
     if (!text.trim()) return;
 
     setProcessing(true);
+    setInterimCaption('');
     let simplified = text;
     let translated = '';
 
@@ -126,14 +152,18 @@ export function RealtimeCaptioning() {
 
   const startCapture = () => {
     setCaptions([]);
-    setIsCapturing(true);
+    setInterimCaption('');
     recognitionRef.current?.start();
   };
 
   const stopCapture = () => {
-    setIsCapturing(false);
     recognitionRef.current?.stop();
+    setInterimCaption('');
   };
+
+  const toggleCapture = () => {
+    setIsCapturing(prev => !prev);
+  }
 
   const deleteCaption = (indexToDelete: number) => {
     setCaptions(prev => prev.filter((_, index) => index !== indexToDelete));
@@ -147,7 +177,7 @@ export function RealtimeCaptioning() {
       contentClassName="gap-4"
     >
       <div className="flex flex-col md:flex-row items-center gap-4">
-        <Button onClick={isCapturing ? stopCapture : startCapture} size="lg" className="w-full md:w-auto">
+        <Button onClick={toggleCapture} size="lg" className="w-full md:w-auto">
           {isCapturing ? <MicOff className="mr-2" /> : <Mic className="mr-2" />}
           {isCapturing ? 'Stop Captioning' : 'Start Captioning'}
         </Button>
@@ -175,9 +205,9 @@ export function RealtimeCaptioning() {
       </div>
       <ScrollArea className="flex-1 rounded-md border p-4 bg-secondary/30" ref={scrollAreaRef}>
         <div className="space-y-4">
-          {captions.length === 0 && (
+          {captions.length === 0 && !isCapturing && (
             <div className="flex items-center justify-center h-full text-muted-foreground">
-              {isCapturing ? "Listening..." : "Click 'Start Captioning' to begin."}
+              Click 'Start Captioning' to begin.
             </div>
           )}
           {captions.map((cap, index) => (
@@ -196,7 +226,11 @@ export function RealtimeCaptioning() {
               {cap.translated && <p className="text-sm text-accent-foreground/80 mt-1 italic"><span className="font-medium not-italic">Translated:</span> {cap.translated}</p>}
             </div>
           ))}
-          {processing && <div className="text-muted-foreground italic">Processing...</div>}
+          {(isCapturing || processing || interimCaption) && (
+             <div className="text-muted-foreground italic">
+                {interimCaption ? interimCaption : (isCapturing ? "Listening..." : "Processing...")}
+             </div>
+          )}
         </div>
       </ScrollArea>
     </FeatureCard>
